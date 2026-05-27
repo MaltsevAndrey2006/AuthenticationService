@@ -1,18 +1,21 @@
 package andrey.dev.authenticationservice.exception;
 
+import andrey.dev.authenticationservice.entity.dto.ValidationResponse;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
+import io.jsonwebtoken.security.SecurityException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 
-import javax.naming.AuthenticationException;
-import java.nio.file.AccessDeniedException;
 import java.time.LocalDateTime;
 
 @RestControllerAdvice
@@ -25,16 +28,30 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
     }
 
-    @ExceptionHandler({ExpiredJwtException.class, UnsupportedJwtException.class, MalformedJwtException.class})
-    public ResponseEntity<ErrorResponse> handleJwtException(Exception ex, WebRequest request) {
+    @ExceptionHandler(LoginAlreadyExistsException.class)
+    public ResponseEntity<ErrorResponse> handleLoginAlreadyExistsException(Exception ex, WebRequest request) {
         ErrorResponse error = createErrorResponse(ex, request);
-        return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
+        return new ResponseEntity<>(error, HttpStatus.CONFLICT);
+    }
+
+    @ExceptionHandler({ExpiredJwtException.class, UnsupportedJwtException.class, MalformedJwtException.class})
+    public ResponseEntity<ValidationResponse> handleJwtException(Exception ex, WebRequest request) {
+        log.warn("JWT validation failed: {}", ex.getMessage());
+        ValidationResponse response = new ValidationResponse(false, null, null);
+        return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(SecurityException.class)
-    public ResponseEntity<ErrorResponse> handleSecurityException(Exception ex, WebRequest request) {
+    public ResponseEntity<ValidationResponse> handleSecurityException(Exception ex, WebRequest request) {
+        log.warn("JWT security exception: {}", ex.getMessage());
+        ValidationResponse response = new ValidationResponse(false, null, null);
+        return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolationException(Exception ex, WebRequest request) {
         ErrorResponse error = createErrorResponse(ex, request);
-        return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
+        return new ResponseEntity<>(error, HttpStatus.CONFLICT);
     }
 
     @ExceptionHandler(BadCredentialsException.class)
@@ -67,7 +84,6 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
-
     public ErrorResponse createErrorResponse(Exception ex, WebRequest request) {
         log.error("Exception occurred: {} - {}", ex.getClass().getSimpleName(), ex.getMessage());
         return ErrorResponse.builder()
@@ -76,4 +92,5 @@ public class GlobalExceptionHandler {
                 .timestamp(LocalDateTime.now())
                 .build();
     }
+
 }
