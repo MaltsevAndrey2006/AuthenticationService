@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    password: ${DB_PASSWORD}
+    username: ${DB_USERNAME}
+  liquibase:
+    change-log: classpath:/db/changelog/migrations.xml
+server:
+  port: 8081
+jwt:
+  public-key: ${PUBLIC_KEY}
+  private-key: ${PRIVATE_KEY}
