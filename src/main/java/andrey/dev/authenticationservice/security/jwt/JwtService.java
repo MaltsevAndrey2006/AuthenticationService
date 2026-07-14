@@ -2,9 +2,11 @@ package andrey.dev.authenticationservice.security.jwt;
 
 import andrey.dev.authenticationservice.entity.dto.JwtAuthenticationDto;
 import andrey.dev.authenticationservice.enums.Role;
-import io.jsonwebtoken.*;
-import io.jsonwebtoken.security.SecurityException;
+import andrey.dev.authenticationservice.exception.InvalidCredentialsException;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
 import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ import java.util.Date;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class JwtService {
 
     @Value("${jwt.private-key}")
@@ -31,6 +34,8 @@ public class JwtService {
 
     private PrivateKey privateKey;
     private PublicKey publicKey;
+
+    private final RefreshTokenBlacklistService refreshTokenBlacklistService;
 
     @PostConstruct
     public void init() throws Exception {
@@ -52,10 +57,26 @@ public class JwtService {
         return jwtDto;
     }
 
-    public JwtAuthenticationDto refreshBaseToken(Long id, Role role, String refreshToken) {
+    public JwtAuthenticationDto refreshBaseToken(Long id, Role role, String oldRefreshToken) {
+        if (refreshTokenBlacklistService.isTokenBlacklisted(oldRefreshToken)) {
+            log.warn("Blacklisted refresh token used by user: {}", id);
+            throw new InvalidCredentialsException("Refresh token revoked");
+        }
+
+        if (!validateJwtToken(oldRefreshToken)) {
+            throw new InvalidCredentialsException("Invalid refresh token");
+        }
+
+        if (!isRefreshToken(oldRefreshToken)) {
+            throw new InvalidCredentialsException("Invalid token type");
+        }
+
+        refreshTokenBlacklistService.blacklistToken(oldRefreshToken);
+        log.info("Refresh token blacklisted for user: {}", id);
+
         JwtAuthenticationDto jwtDto = new JwtAuthenticationDto();
         jwtDto.setToken(generateJwtToken(id, role));
-        jwtDto.setRefreshToken(refreshToken);
+        jwtDto.setRefreshToken(generateRefreshJwtToken(id, role));
         return jwtDto;
     }
 
@@ -75,12 +96,13 @@ public class JwtService {
                 .getPayload();
         return claims.get("role", String.class);
     }
-    
+
     private String generateJwtToken(Long id, Role role) {
-        Date date = Date.from(LocalDateTime.now().plusMinutes(1).atZone(ZoneId.systemDefault()).toInstant());
+        Date date = Date.from(LocalDateTime.now().plusMinutes(10).atZone(ZoneId.systemDefault()).toInstant());
         return Jwts.builder()
                 .subject(String.valueOf(id))
                 .expiration(date)
+                .claim("type", "ACCESS")
                 .claim("role", role.name())
                 .signWith(privateKey, Jwts.SIG.RS256)
                 .compact();
@@ -91,6 +113,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(String.valueOf(id))
                 .expiration(date)
+                .claim("type", "REFRESH")
                 .claim("role", role.name())
                 .signWith(privateKey, Jwts.SIG.RS256)
                 .compact();
@@ -98,24 +121,29 @@ public class JwtService {
 
 
     public boolean validateJwtToken(String token) {
+        Jwts.parser()
+                .verifyWith(publicKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+        return true;
+    }
+
+    public boolean isRefreshToken(String token) {
         try {
-            Jwts.parser()
+            String type = Jwts.parser()
                     .verifyWith(publicKey)
                     .build()
                     .parseSignedClaims(token)
-                    .getPayload();
-            return true;
-        } catch (ExpiredJwtException e) {
-            log.error("Expired JWT token");
-        } catch (UnsupportedJwtException e) {
-            log.error("Unsupported JWT token");
-        } catch (MalformedJwtException e) {
-            log.error("Malformed JWT token");
-        } catch (SecurityException e) {
-            log.error("Security exception");
+                    .getPayload()
+                    .get("type", String.class);
+            return "REFRESH".equals(type);
+        } catch (Exception e) {
+            return false;
         }
-        return false;
     }
+
+
 
 
 }

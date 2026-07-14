@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
@@ -155,11 +156,11 @@ class AuthUserServiceTest {
     }
 
     @Test
-    void registerUser_ShouldThrowInvalidCredentialsException_WhenLoginAlreadyExists() {
+    void registerUser_ShouldThrowDataIntegrityViolationException_WhenLoginAlreadyExists() {
         when(authUserRepository.existsByLogin(LOGIN)).thenReturn(true);
 
         assertThatThrownBy(() -> authUserService.registerUser(registerRequest))
-                .isInstanceOf(InvalidCredentialsException.class)
+                .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessage("Login already exists");
 
         verify(authUserRepository).existsByLogin(LOGIN);
@@ -174,6 +175,7 @@ class AuthUserServiceTest {
         expectedResponse.setRefreshToken(VALID_REFRESH_TOKEN);
 
         when(jwtService.validateJwtToken(VALID_REFRESH_TOKEN)).thenReturn(true);
+        when(jwtService.isRefreshToken(VALID_REFRESH_TOKEN)).thenReturn(true);
         when(jwtService.getIdFromToken(VALID_REFRESH_TOKEN)).thenReturn(USER_ID.toString());
         when(jwtService.getRoleFromToken(VALID_REFRESH_TOKEN)).thenReturn(USER_ROLE.name());
         when(jwtService.refreshBaseToken(eq(USER_ID), eq(USER_ROLE), eq(VALID_REFRESH_TOKEN)))
@@ -224,6 +226,7 @@ class AuthUserServiceTest {
     @Test
     void refreshToken_ShouldThrowInvalidCredentialsException_WhenIdFromTokenIsNull() {
         when(jwtService.validateJwtToken(VALID_REFRESH_TOKEN)).thenReturn(true);
+        when(jwtService.isRefreshToken(VALID_REFRESH_TOKEN)).thenReturn(true);
         when(jwtService.getIdFromToken(VALID_REFRESH_TOKEN)).thenReturn(null);
 
         assertThatThrownBy(() -> authUserService.refreshToken(refreshTokenDto))
@@ -242,6 +245,7 @@ class AuthUserServiceTest {
         expectedResponse.setRefreshToken(VALID_REFRESH_TOKEN);
 
         when(jwtService.validateJwtToken(VALID_REFRESH_TOKEN)).thenReturn(true);
+        when(jwtService.isRefreshToken(VALID_REFRESH_TOKEN)).thenReturn(true);
         when(jwtService.getIdFromToken(VALID_REFRESH_TOKEN)).thenReturn(USER_ID.toString());
         when(jwtService.getRoleFromToken(VALID_REFRESH_TOKEN)).thenReturn(ADMIN_ROLE.name());
         when(jwtService.refreshBaseToken(eq(USER_ID), eq(ADMIN_ROLE), eq(VALID_REFRESH_TOKEN)))

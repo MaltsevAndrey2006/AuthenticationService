@@ -4,11 +4,10 @@ import andrey.dev.authenticationservice.entity.dto.*;
 import andrey.dev.authenticationservice.service.AuthUserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequiredArgsConstructor
@@ -25,18 +24,35 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<JwtAuthenticationDto> login(@RequestBody UserCredentialsDto credentialsDto) {
+    public ResponseEntity<JwtAuthenticationDto> login(@Valid @RequestBody UserCredentialsDto credentialsDto) {
         return ResponseEntity.ok(authUserService.login(credentialsDto));
     }
 
     @PostMapping("/token")
-    public ResponseEntity<JwtAuthenticationDto> refresh(@RequestBody RefreshTokenDto request) {
+    public ResponseEntity<JwtAuthenticationDto> refresh(@Valid @RequestBody RefreshTokenDto request) {
         return ResponseEntity.ok(authUserService.refreshToken(request));
     }
 
     @PostMapping("/validate")
-    public ResponseEntity<ValidationResponse> validate(@RequestBody TokenRequest request) {
+    public ResponseEntity<ValidationResponse> validate(@Valid @RequestBody TokenRequest request) {
         return ResponseEntity.ok(authUserService.valid(request));
+    }
+
+    @DeleteMapping("{login}")
+    public ResponseEntity<Void> deleteUser(@PathVariable String login) {
+        authUserService.deleteUser(login);
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping
+    public Page<AuthUserDto> getAllUsers(Pageable pageable) {
+        return authUserService.getAllUsers(pageable);
+    }
+
+    @PostMapping("/admin")
+    public ResponseEntity<?> registerAdmin(@Valid @RequestBody RegisterRequest request) {
+        authUserService.registerAdmin(request);
+        return ResponseEntity.ok().body("Admin registered successfully");
     }
 
 }

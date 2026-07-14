@@ -4,11 +4,15 @@ import andrey.dev.authenticationservice.entity.AuthUser;
 import andrey.dev.authenticationservice.entity.dto.*;
 import andrey.dev.authenticationservice.enums.Role;
 import andrey.dev.authenticationservice.exception.InvalidCredentialsException;
+import andrey.dev.authenticationservice.exception.LoginAlreadyExistsException;
 import andrey.dev.authenticationservice.mapper.AuthUserMapper;
 import andrey.dev.authenticationservice.repository.AuthUserRepository;
 import andrey.dev.authenticationservice.security.jwt.JwtService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -54,6 +58,7 @@ public class AuthUserService {
         return Optional.ofNullable(refreshTokenDto)
                 .map(RefreshTokenDto::getRefreshToken)
                 .filter(jwtService::validateJwtToken)
+                .filter(jwtService::isRefreshToken)
                 .flatMap(token ->
                         Optional.ofNullable(jwtService.getIdFromToken(token))
                                 .map(id -> jwtService.refreshBaseToken(
@@ -65,7 +70,7 @@ public class AuthUserService {
 
     public void registerUser(RegisterRequest registerRequest) {
         if (authUserRepository.existsByLogin(registerRequest.getLogin())) {
-            throw new InvalidCredentialsException("Login already exists");
+            throw new LoginAlreadyExistsException("Login already exists");
         }
 
         authUserRepository.save(authUserMapper.authUserToAuthUser(registerRequest));
@@ -82,4 +87,25 @@ public class AuthUserService {
         Long id = Long.valueOf(jwtService.getIdFromToken(tokenRequest.getToken()));
         return new ValidationResponse(valid, role, id);
     }
+
+    public void registerAdmin(RegisterRequest registerRequest) {
+        if (authUserRepository.existsByLogin(registerRequest.getLogin())) {
+            throw new DataIntegrityViolationException("Login already exists");
+        }
+        AuthUser authUser = authUserMapper.authUserToAuthUserAdmin(registerRequest);
+
+        authUserRepository.save(authUser);
+    }
+
+    public void deleteUser(String login) {
+        if (!authUserRepository.existsByLogin(login)) {
+            throw new DataIntegrityViolationException("User not found");
+        }
+        authUserRepository.deleteByLogin(login);
+    }
+
+    public Page<AuthUserDto> getAllUsers(Pageable pageable) {
+        return authUserRepository.findAll(pageable).map(authUserMapper::toDto);
+    }
+
 }
